@@ -241,7 +241,7 @@ module {
   };
 
   /// THE standard way to build a gate on Thebes: just the Memphis contract's
-  /// numeric id (921 in production), your app origin, and the pseudonym
+  /// numeric id (921 on the Thebes chain), your app origin, and the pseudonym
   /// scheme version. Example:
   ///   var gate = MemphisAuth.initFromCid(921, "https://my-app-origin", 1);
   ///
@@ -370,6 +370,46 @@ module {
     for (tok in stale.values()) {
       ignore Map.delete(s.cache, Blob.compare, tok);
     };
+  };
+
+  // ── Sessions held by the browser that opened them ─────────────────────────
+  //
+  // A session belongs to the caller that opened it. Bind each verified token to the caller of the update that
+  // verified it, and have a query that reads the session from the cache answer only that caller. Every query from
+  // `@thebes/sdk` 0.7.0 or later is signed with the browser's own key, so a query's `caller` is the browser that sent it.
+  //
+  // `Holders` is its own type, held in its own stable var beside the gate: `State` is unchanged, so an app already
+  // holding a gate upgrades without a migration.
+
+  /// Who opened each session: token -> the caller of the update that verified it.
+  public type Holders = { var byToken : Map.Map<Blob, Principal> };
+
+  public func initHolders() : Holders { { var byToken = Map.empty<Blob, Principal>() } };
+
+  /// Record that `caller` opened the session `token`. Call it in the update that verified the token (after `verify` or
+  /// `verifyWithAudience` returned #ok), with that update's own caller. An anonymous caller is never bound.
+  public func bindHolder(h : Holders, token : Blob, caller : Principal) {
+    if (not Principal.isAnonymous(caller)) { Map.add(h.byToken, Blob.compare, token, caller) };
+  };
+
+  /// The cached identity for `token`, unexpired at `nowNs`, and only when `caller` is the caller that opened it. Null
+  /// otherwise: an unknown or unbound token, another caller, the anonymous caller, an expired session. For queries,
+  /// which cannot await: it changes nothing.
+  public func cachedFor(s : State, h : Holders, token : Blob, caller : Principal, nowNs : Nat64) : ?Identity {
+    if (Principal.isAnonymous(caller)) { return null };
+    switch (Map.get(h.byToken, Blob.compare, token)) {
+      case (?holder) { if (not Principal.equal(holder, caller)) { return null } };
+      case null { return null };
+    };
+    switch (Map.get(s.cache, Blob.compare, token)) {
+      case (?id) { if (id.expiresNs > nowNs) { ?id } else { null } };
+      case null { null };
+    };
+  };
+
+  /// Drop a token's binding (with `forget`, when the user signs out). Idempotent.
+  public func forgetHolder(h : Holders, token : Blob) {
+    ignore Map.delete(h.byToken, Blob.compare, token);
   };
 
 };

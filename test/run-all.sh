@@ -27,6 +27,8 @@ done
 echo "moc --check clean on $(ls src/*.mo | wc -l) modules: OK"
 # Existing suite (Invoices) still green under the pinned toolchain.
 mops test | tail -1
+# Held sessions: the test must fail when a session answers a caller that did not open it.
+test/run-holders-teeth.sh
 
 echo "═══ certified-tree reference check ═══"
 test/run-tree-reference.sh

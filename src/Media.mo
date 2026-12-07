@@ -69,7 +69,7 @@
 /// Mutating functions return `Result<_, Text>` and NEVER mutate state before
 /// returning `#err` (the Rust reference's rollback discipline, kept function
 /// by function). At the actor boundary use the `*OrTrap` twins: on this
-/// engine `msg_reject` is swallowed (egypt-wasm host.rs:268), so failures
+/// engine a `msg_reject` does not revert the call's state changes, so failures
 /// must trap — a trap rejects the call and reverts all state changes.
 ///
 /// ## Integration sketch (app logo + per-user avatars)
@@ -1634,9 +1634,9 @@ module {
     };
   };
 
-  // ═══ *OrTrap twins — the actor-boundary form. This engine swallows
-  // msg_reject (host.rs:268), so guarded methods must trap: the trap
-  // rejects the call AND rolls back every state change (lib.rs:353-367). ═══
+  // ═══ *OrTrap twins — the actor-boundary form. On this engine a
+  // msg_reject does not revert state, so guarded methods must trap: the
+  // trap rejects the call AND rolls back every state change. ═══
 
   public func startUploadOrTrap(
     s : Store,

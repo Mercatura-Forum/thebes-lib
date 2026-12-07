@@ -1,7 +1,7 @@
 # thebes-lib
 
 The Motoko backend library for [Thebes Protocol](https://thebesprotocol.com)
-applications. It provides the six building blocks a production dapp backend needs —
+applications. It provides the six building blocks a dapp backend needs —
 controller-gated administration, passkey identity, user management, bounded
 pagination, invoicing, and on-chain certified media — as pure, composable modules
 that hold no state of their own.
@@ -102,6 +102,33 @@ outlive it, dies when it is revoked, and dies on sign-out-everywhere.
 **Upgrading from 0.x:** a master session token no longer verifies. That is the
 point, not a bug — clients must obtain a scoped token for your origin.
 
+### Sessions held by the browser that opened them
+
+A session belongs to the browser that opened it. Bind each verified token to
+the caller of the update that verified it, and have your queries answer only
+that caller: the token works where it was opened, and nowhere else.
+
+```motoko
+stable var holders = MemphisAuth.initHolders();
+
+public shared ({ caller }) func openSession(token : Blob) : async Bool {
+  switch (await* MemphisAuth.verify(gate, token)) {
+    case (#ok _) { MemphisAuth.bindHolder(holders, token, caller); true };
+    case (#err _) false;
+  }
+};
+
+public shared query ({ caller }) func mine(token : Blob) : async ?Text {
+  let ?id = MemphisAuth.cachedFor(gate, holders, token, caller, Nat64.fromIntWrap(Time.now())) else return null;
+  ?Principal.toText(id.principal)
+};
+```
+
+Every query from `@thebes/sdk` 0.7.0 or later is signed with the browser's own
+key, so `caller` in a query is the browser that sent it. `Holders` is a
+separate type, so a contract already holding a gate upgrades without a
+migration.
+
 ## Add it
 
 `thebes-lib` is consumed as a [mops](https://mops.one) GitHub dependency — no registry
@@ -111,7 +138,7 @@ account required. Pin a tag for reproducible builds:
 # mops.toml
 [dependencies]
 core = "2.5.0"
-thebes-lib = "https://github.com/Mercatura-Forum/thebes-lib#v1.0.0"
+thebes-lib = "https://github.com/Mercatura-Forum/thebes-lib#v1.1.0"
 ```
 
 > **Do not pin `v0.4.0` or earlier.** Those tags predate origin-scoped sessions:
